@@ -1,8 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
+  ExternalLink,
+  Loader2,
   Mail,
   MapPin,
   MessageCircle,
@@ -10,6 +14,7 @@ import {
   Send,
 } from 'lucide-react';
 import { ADVOCATE_PROFILE } from '../data/profile';
+import { buildGmailComposeUrl, buildMailtoUrl, sendInquiryEmail } from '../utils/email';
 import { TiltCard3D } from './TiltCard3D';
 
 interface ContactSectionProps {
@@ -26,7 +31,11 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ preselectedArea 
     'Office Visit (Sector-5, Noida)'
   );
   const [summary, setSummary] = useState('');
+  const [sending, setSending] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [needsActivation, setNeedsActivation] = useState(false);
+  const [copiedEmail, setCopiedEmail] = useState(false);
 
   useEffect(() => {
     if (preselectedArea) {
@@ -42,18 +51,46 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ preselectedArea 
     `Preferred Mode: ${mode}\n` +
     `Brief Summary: ${summary || 'Requesting initial discussion.'}`;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSending(true);
+    setSendError(null);
+    setNeedsActivation(false);
+
+    const result = await sendInquiryEmail({
+      name,
+      contact: phoneOrEmail,
+      practiceArea,
+      mode,
+      summary,
+    });
+
+    setSending(false);
     setSubmitted(true);
+    if (!result.ok) {
+      setSendError(result.error || 'Could not send directly. Use Gmail or WhatsApp below.');
+    } else if (result.needsActivation) {
+      setNeedsActivation(true);
+    }
   };
 
-  const whatsappDirectUrl = `https://wa.me/${ADVOCATE_PROFILE.contact.whatsappNumber}?text=${encodeURIComponent(
-    buildMessage()
-  )}`;
+  const handleCopyEmail = async () => {
+    try {
+      await navigator.clipboard.writeText(ADVOCATE_PROFILE.contact.email);
+      setCopiedEmail(true);
+      setTimeout(() => setCopiedEmail(false), 2500);
+    } catch {
+      // Fallback if clipboard blocked
+    }
+  };
 
-  const mailtoUrl = `mailto:${ADVOCATE_PROFILE.contact.email}?subject=${encodeURIComponent(
-    `Consultation Inquiry: ${practiceArea}`
-  )}&body=${encodeURIComponent(buildMessage())}`;
+  const subject = `Consultation Inquiry: ${practiceArea}`;
+  const body = buildMessage();
+  const whatsappDirectUrl = `https://wa.me/${ADVOCATE_PROFILE.contact.whatsappNumber}?text=${encodeURIComponent(
+    body
+  )}`;
+  const gmailUrl = buildGmailComposeUrl(subject, body);
+  const mailtoUrl = buildMailtoUrl(subject, body);
 
   return (
     <section id="contact" className="relative z-10 py-20 sm:py-28">
@@ -119,20 +156,58 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ preselectedArea 
                     </div>
                   </a>
 
-                  <a
-                    href={`mailto:${ADVOCATE_PROFILE.contact.email}`}
-                    className="flex items-start gap-3.5 rounded-xl border border-[#C8A253]/20 bg-[#061510]/70 p-3.5 transition hover:border-[#C8A253]/55"
-                  >
-                    <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[#E5C882]" />
-                    <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-widest text-[#C8A253]">
-                        Electronic Mail
-                      </p>
-                      <p className="break-all text-sm font-semibold text-[#F6F3EB]">
-                        {ADVOCATE_PROFILE.contact.email}
-                      </p>
+                  {/* Electronic Mail Card with Copy + Open Gmail + Mail App */}
+                  <div className="rounded-xl border border-[#C8A253]/20 bg-[#061510]/70 p-3.5 transition hover:border-[#C8A253]/55">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-3.5">
+                        <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[#E5C882]" />
+                        <div>
+                          <p className="text-[11px] font-semibold uppercase tracking-widest text-[#C8A253]">
+                            Electronic Mail
+                          </p>
+                          <p className="break-all text-sm font-semibold text-[#F6F3EB]">
+                            {ADVOCATE_PROFILE.contact.email}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleCopyEmail}
+                        className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[#C8A253]/30 bg-[#0B261D] px-2.5 py-1 text-[11px] font-semibold text-[#E5C882] transition hover:border-[#E5C882]"
+                        title="Copy email address"
+                      >
+                        {copiedEmail ? (
+                          <>
+                            <Check className="h-3 w-3 text-emerald-400" />
+                            Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3 w-3" />
+                            Copy
+                          </>
+                        )}
+                      </button>
                     </div>
-                  </a>
+
+                    <div className="mt-2.5 flex flex-wrap gap-2 pl-7">
+                      <a
+                        href={buildGmailComposeUrl('Legal Consultation Inquiry', '')}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-md border border-[#C8A253]/25 bg-[#0B261D]/80 px-2.5 py-1 text-[11px] font-medium text-[#E5C882] hover:border-[#E5C882]"
+                      >
+                        Open in Gmail
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                      <a
+                        href={`mailto:${ADVOCATE_PROFILE.contact.email}`}
+                        className="inline-flex items-center gap-1 rounded-md border border-[#C8A253]/20 bg-[#0B261D]/50 px-2.5 py-1 text-[11px] font-medium text-[#F6F3EB]/80 hover:text-[#F6F3EB]"
+                      >
+                        Default Mail App
+                      </a>
+                    </div>
+                  </div>
 
                   <div className="flex items-start gap-3.5 rounded-xl border border-[#C8A253]/15 bg-[#061510]/55 p-3.5">
                     <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#C8A253]" />
@@ -180,20 +255,31 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ preselectedArea 
                 Request an Appointment
               </h3>
               <p className="mt-1.5 text-xs leading-relaxed text-[#F6F3EB]/70 sm:text-sm">
-                Prepare your brief inquiry below and dispatch it immediately via WhatsApp or
-                Email for scheduling confirmation.
+                Submit your consultation request directly to{' '}
+                <span className="text-[#E5C882]">{ADVOCATE_PROFILE.contact.email}</span> or
+                continue via WhatsApp / Gmail.
               </p>
 
               {submitted ? (
                 <div className="mt-8 rounded-2xl border border-[#C8A253]/40 bg-[#061510]/85 p-6 text-center sm:p-8">
                   <CheckCircle2 className="mx-auto h-10 w-10 text-[#E5C882]" />
                   <h4 className="font-serif-editorial mt-3 text-2xl font-semibold text-[#F6F3EB]">
-                    Inquiry Prepared
+                    {sendError ? 'Send via Gmail or WhatsApp' : 'Consultation Request Sent'}
                   </h4>
                   <p className="mx-auto mt-2 max-w-md text-sm text-[#F6F3EB]/80">
-                    Choose your preferred channel below to send your consultation details
-                    directly to Advocate Harsh Chaturvedi.
+                    {sendError
+                      ? `${sendError} Click below to deliver your inquiry immediately.`
+                      : 'Your inquiry has been dispatched to Advocate Harsh Chaturvedi. You may also follow up directly via WhatsApp or Gmail below.'}
                   </p>
+
+                  {needsActivation && (
+                    <p className="mx-auto mt-3 max-w-md rounded-xl border border-[#C8A253]/30 bg-[#0B261D]/90 px-4 py-2.5 text-xs text-[#E5C882]">
+                      First-time setup: Please check <strong>adv.harshchaturvedi@gmail.com</strong>{' '}
+                      (and Spam) to click the one-time FormSubmit activation link so future emails
+                      deliver automatically.
+                    </p>
+                  )}
+
                   <div className="mt-6 flex flex-wrap justify-center gap-3">
                     <a
                       href={whatsappDirectUrl}
@@ -205,19 +291,30 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ preselectedArea 
                       Send via WhatsApp
                     </a>
                     <a
-                      href={mailtoUrl}
+                      href={gmailUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#C8A253] to-[#DFBF77] px-6 py-3 text-xs font-bold uppercase tracking-wider text-[#061510] transition hover:brightness-110"
                     >
                       <Mail className="h-4 w-4" />
-                      Send via Email
+                      Open in Gmail
+                    </a>
+                    <a
+                      href={mailtoUrl}
+                      className="inline-flex items-center gap-2 rounded-full border border-[#C8A253]/40 px-5 py-3 text-xs font-semibold uppercase tracking-wider text-[#F6F3EB] transition hover:border-[#E5C882]"
+                    >
+                      Mail App
                     </a>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setSubmitted(false)}
+                    onClick={() => {
+                      setSubmitted(false);
+                      setSendError(null);
+                    }}
                     className="mt-5 cursor-pointer text-xs font-medium text-[#C8A253] underline underline-offset-4"
                   >
-                    Edit inquiry details
+                    Send another inquiry
                   </button>
                 </div>
               ) : (
@@ -335,10 +432,20 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ preselectedArea 
                     </p>
                     <button
                       type="submit"
-                      className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-gradient-to-r from-[#C8A253] to-[#DFBF77] px-7 py-3.5 text-xs font-bold uppercase tracking-wider text-[#061510] shadow-lg shadow-[#C8A253]/20 transition hover:brightness-110"
+                      disabled={sending}
+                      className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-gradient-to-r from-[#C8A253] to-[#DFBF77] px-7 py-3.5 text-xs font-bold uppercase tracking-wider text-[#061510] shadow-lg shadow-[#C8A253]/20 transition hover:brightness-110 disabled:opacity-60"
                     >
-                      <Send className="h-3.5 w-3.5" />
-                      Prepare Consultation Request
+                      {sending ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          Sending Email...
+                        </>
+                      ) : (
+                        <>
+                          <Send className="h-3.5 w-3.5" />
+                          Send Consultation Request
+                        </>
+                      )}
                     </button>
                   </div>
                 </form>
