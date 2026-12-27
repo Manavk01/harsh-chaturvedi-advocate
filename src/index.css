@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-serif: "Cormorant Garamond", Georgia, serif;
+    --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    --emerald-deep: #061510;
+    --emerald-rich: #0b261d;
+    --emerald-card: #0e2e23;
+    --ivory: #f6f3eb;
+    --gold: #c8a253;
+    --gold-light: #e5c882;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--emerald-deep);
+    color: var(--ivory);
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-serif-editorial {
+    font-family: var(--font-serif);
+  }
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #05110d;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(200, 162, 83, 0.35);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(200, 162, 83, 0.6);
+}
+
+/* Glass & 3D perspective helpers */
+.perspective-1000 {
+  perspective: 1000px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.gold-hairline {
+  border-color: rgba(200, 162, 83, 0.24);
+}
+
+.gold-gradient-text {
+  background: linear-gradient(135deg, #f3dc9f 0%, #c8a253 50%, #a47d32 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
